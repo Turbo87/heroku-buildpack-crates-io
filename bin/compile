@@ -128,10 +128,20 @@ report_cache_sizes() {
   du -sh "$CACHE_DIR/rustup" 2>/dev/null || true
   du -sh "$CARGO_HOME/registry/cache" 2>/dev/null || true
   du -sh "$CARGO_HOME/registry/src" 2>/dev/null || true
-  du -sh "$CARGO_TARGET_DIR/release/.fingerprint" 2>/dev/null || true
   du -sh "$CARGO_TARGET_DIR/release/build" 2>/dev/null || true
-  du -sh "$CARGO_TARGET_DIR/release/deps" 2>/dev/null || true
   du -sh "$CARGO_TARGET_DIR/release/incremental" 2>/dev/null || true
+}
+
+prune_build_units() {
+  local build_dir="$CARGO_TARGET_DIR/release/build"
+  [ -d "$build_dir" ] || return 0
+
+  local total kept
+  total=$(find "$build_dir" -mindepth 2 -maxdepth 2 -type d | wc -l) || return
+  find "$build_dir" -mindepth 2 -maxdepth 2 -type d -mtime +4 -exec rm -rf {} + || return
+  find "$build_dir" -mindepth 1 -maxdepth 1 -type d -empty -delete || return
+  kept=$(find "$build_dir" -mindepth 2 -maxdepth 2 -type d | wc -l) || return
+  echo "       Kept $kept of $total build units"
 }
 
 report_slug_sizes() {
@@ -205,15 +215,9 @@ if [ -d "$CARGO_HOME/registry/cache" ]; then
   find "$CARGO_HOME/registry/cache" -type f -name "*.crate" -mtime +4 -exec rm -f {} \;
 fi
 
-# Remove dependencies that haven't been touched in the past 4 days
-if [ -d "$CARGO_TARGET_DIR/release/.fingerprint" ]; then
-  find "$CARGO_TARGET_DIR/release/.fingerprint" -maxdepth 1 -type d -mtime +4 -exec rm -rf {} \;
-fi
-if [ -d "$CARGO_TARGET_DIR/release/build" ]; then
-  find "$CARGO_TARGET_DIR/release/build" -maxdepth 1 -type d -mtime +4 -exec rm -rf {} \;
-fi
-if [ -d "$CARGO_TARGET_DIR/release/deps" ]; then
-  find "$CARGO_TARGET_DIR/release/deps" -maxdepth 1 -type f -mtime +4 -exec rm -f {} \;
+# Remove build units that haven't been touched in the past 4 days
+if ! prune_build_units; then
+  echo " !     Failed to prune build units, skipping"
 fi
 
 echo "-----> Cache size after cleanup"
