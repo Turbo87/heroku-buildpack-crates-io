@@ -1,0 +1,51 @@
+name: Compile
+
+on:
+  workflow_dispatch:
+    inputs:
+      crates-io-ref:
+        description: Branch, tag, or commit of rust-lang/crates.io to build
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    container:
+      image: heroku/heroku:24-build
+      options: --user root
+    env:
+      STACK: heroku-24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: buildpack
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rust-lang/crates.io
+          ref: ${{ inputs.crates-io-ref }}
+          path: crates.io
+          persist-credentials: false
+
+      - run: mkdir /tmp/cache /tmp/env
+
+      - run: buildpack/bin/detect crates.io
+
+      # Heroku copies the app into a fresh build directory for every deploy,
+      # while the cache directory persists between deploys.
+      - name: Compile without cache
+        run: |
+          cp -a crates.io /tmp/build_1
+          buildpack/bin/compile /tmp/build_1 /tmp/cache /tmp/env
+
+      - name: Compile with cache
+        run: |
+          cp -a crates.io /tmp/build_2
+          buildpack/bin/compile /tmp/build_2 /tmp/cache /tmp/env
+
+      - run: df -h
+        if: always()
