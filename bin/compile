@@ -21,6 +21,24 @@ export RUSTUP_HOME="$CACHE_DIR/rustup"
 export CARGO_HOME="$CACHE_DIR/cargo"
 export CARGO_TARGET_DIR="$CACHE_DIR/target"
 
+### Clear the cache when the stack changes
+
+# Rebuild from scratch after a stack change to avoid reusing stale artifacts
+# built against the previous stack's system libraries.
+
+if [ -z "${STACK:-}" ]; then
+    echo " !     STACK is not set" >&2
+    exit 1
+fi
+
+STACK_FILE="$CACHE_DIR/crates-io-buildpack-stack"
+
+if [ ! -f "$STACK_FILE" ] || [ "$(cat "$STACK_FILE")" != "$STACK" ]; then
+    echo "-----> Stack changed to $STACK, clearing build cache"
+    rm -rf "$FIRA_SANS_CACHE" "$MISE_DATA_DIR" "$PNPM_HOME" "$RUSTUP_HOME" "$CARGO_HOME" "$CARGO_TARGET_DIR"
+    echo "$STACK" > "$STACK_FILE"
+fi
+
 ### Setup fonts directory
 
 FONTS_DIR="$BUILD_DIR/.fonts"
