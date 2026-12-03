@@ -12,6 +12,33 @@ mkdir -p "$CACHE_DIR"
 FIRA_SANS_VERSION="4.202"
 NOTO_EMOJI_VERSION="2.048"
 
+### Cache locations
+
+FIRA_SANS_CACHE="$CACHE_DIR/fira-sans-$FIRA_SANS_VERSION"
+export MISE_DATA_DIR="$CACHE_DIR/mise"
+export PNPM_HOME="$CACHE_DIR/pnpm"
+export RUSTUP_HOME="$CACHE_DIR/rustup"
+export CARGO_HOME="$CACHE_DIR/cargo"
+export CARGO_TARGET_DIR="$CACHE_DIR/target"
+
+### Clear the cache when the stack changes
+
+# Rebuild from scratch after a stack change to avoid reusing stale artifacts
+# built against the previous stack's system libraries.
+
+if [ -z "${STACK:-}" ]; then
+    echo " !     STACK is not set" >&2
+    exit 1
+fi
+
+STACK_FILE="$CACHE_DIR/crates-io-buildpack-stack"
+
+if [ ! -f "$STACK_FILE" ] || [ "$(cat "$STACK_FILE")" != "$STACK" ]; then
+    echo "-----> Stack changed to $STACK, clearing build cache"
+    rm -rf "$FIRA_SANS_CACHE" "$MISE_DATA_DIR" "$PNPM_HOME" "$RUSTUP_HOME" "$CARGO_HOME" "$CARGO_TARGET_DIR"
+    echo "$STACK" > "$STACK_FILE"
+fi
+
 ### Setup fonts directory
 
 FONTS_DIR="$BUILD_DIR/.fonts"
@@ -33,7 +60,6 @@ if [ ! -f "$FONTS_DIR/FiraSans-Regular.ttf" ]; then
     echo "-----> Installing Fira Sans font v$FIRA_SANS_VERSION"
 
     # Download Fira Sans font files
-    FIRA_SANS_CACHE="$CACHE_DIR/fira-sans-$FIRA_SANS_VERSION"
     if [ ! -d "$FIRA_SANS_CACHE" ]; then
         mkdir -p "$FIRA_SANS_CACHE"
         # Download from Mozilla's official repository
@@ -73,7 +99,6 @@ fi
 MISE_VERSION="v2026.7.0"
 export MISE_VERSION
 
-export MISE_DATA_DIR="$CACHE_DIR/mise"
 export MISE_INSTALL_PATH="$MISE_DATA_DIR/bin/mise"
 
 if [ -x "$MISE_INSTALL_PATH" ] && [ "$("$MISE_INSTALL_PATH" --version | awk '{print $1}')" = "${MISE_VERSION#v}" ]; then
@@ -88,8 +113,6 @@ export PATH="$MISE_DATA_DIR/bin:$MISE_DATA_DIR/shims:$PATH"
 echo "-----> mise install"
 mise trust
 mise install pnpm
-
-export PNPM_HOME="$CACHE_DIR/pnpm"
 
 echo "-----> pnpm install"
 pnpm install
@@ -116,10 +139,6 @@ echo "-----> pnpm store prune"
 pnpm store prune
 
 ### Install Rust and build backend
-
-export RUSTUP_HOME="$CACHE_DIR/rustup"
-export CARGO_HOME="$CACHE_DIR/cargo"
-export CARGO_TARGET_DIR="$CACHE_DIR/target"
 
 report_cache_sizes() {
   du -sh "$CACHE_DIR" 2>/dev/null || true
